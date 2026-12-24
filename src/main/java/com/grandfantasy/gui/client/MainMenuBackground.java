@@ -12,8 +12,6 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Custom title screen: renders the custom background and the original
@@ -25,8 +23,7 @@ public final class MainMenuBackground {
             new ResourceLocation(GrandFantasyGui.MOD_ID, "textures/gui/main_menu_background.png");
     private static final int TEXTURE_WIDTH = 1280;
     private static final int TEXTURE_HEIGHT = 720;
-    private static final int SCREEN_MARGIN = 12;
-    private static final int PREFERRED_GAP = 6;
+    private static final int BUTTON_SHIFT_LEFT = 40;
 
     private MainMenuBackground() {}
 
@@ -42,61 +39,12 @@ public final class MainMenuBackground {
         @Override
         protected void init() {
             super.init();
-            layoutButtons();
-        }
-
-        /**
-         * Repositions the original controls as a left-aligned group.
-         * Their vanilla dimensions and order are never changed. If the
-         * viewport is short, the group continues in a second column.
-         */
-        private void layoutButtons() {
-            List<AbstractWidget> buttons = new ArrayList<>();
-            int maxWidth = 1;
-            int maxHeight = 1;
-
+            // Keep vanilla positions and move every control left equally.
+            // Original sizes, order and vertical spacing remain unchanged.
             for (Renderable renderable : this.renderables) {
                 if (renderable instanceof AbstractWidget widget) {
-                    buttons.add(widget);
-                    maxWidth = Math.max(maxWidth, widget.getWidth());
-                    maxHeight = Math.max(maxHeight, widget.getHeight());
+                    widget.setX(Math.max(0, widget.getX() - BUTTON_SHIFT_LEFT));
                 }
-            }
-
-            if (buttons.isEmpty()) {
-                return;
-            }
-
-            int availableHeight = Math.max(1, this.height - SCREEN_MARGIN * 2);
-            int availableWidth = Math.max(1, this.width - SCREEN_MARGIN * 2);
-            int gap = Math.min(PREFERRED_GAP,
-                    Math.max(0, (availableHeight - Math.min(availableHeight, maxHeight)) / Math.max(1, buttons.size() - 1)));
-
-            // Prefer a single vertical column. Add columns only when the
-            // complete group cannot fit vertically without shrinking buttons.
-            int rowsPerColumn = Math.max(1, (availableHeight + gap) / (maxHeight + gap));
-            rowsPerColumn = Math.min(buttons.size(), rowsPerColumn);
-
-            int requiredColumns = (buttons.size() + rowsPerColumn - 1) / rowsPerColumn;
-            int columnGap = Math.min(12, Math.max(0, availableWidth - maxWidth));
-            int groupHeight = Math.min(availableHeight,
-                    rowsPerColumn * maxHeight + Math.max(0, rowsPerColumn - 1) * gap);
-            int top = Math.max(0, (this.height - groupHeight) / 2);
-
-            for (int i = 0; i < buttons.size(); i++) {
-                AbstractWidget widget = buttons.get(i);
-                int column = i / rowsPerColumn;
-                int row = i % rowsPerColumn;
-
-                int x = SCREEN_MARGIN + column * (maxWidth + columnGap);
-                int y = top + row * (maxHeight + gap);
-
-                // Keep every widget inside the viewport where its original
-                // dimensions permit it; never mutate its width or height.
-                int maxX = Math.max(0, this.width - widget.getWidth());
-                int maxY = Math.max(0, this.height - widget.getHeight());
-                widget.setX(Math.max(0, Math.min(x, maxX)));
-                widget.setY(Math.max(0, Math.min(y, maxY)));
             }
         }
 
