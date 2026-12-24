@@ -12,11 +12,13 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Customizes the vanilla title screen for Minecraft 1.20.1.
- * The vanilla screen is rendered first so its normal controls and actions remain
- * available. The custom background is then drawn over vanilla decorations, and
- * the controls are rendered again with transparent visuals.
+ * Minimal custom title screen: only the custom background and the vanilla
+ * interactive controls are rendered. Vanilla title decorations and footer
+ * text are intentionally not rendered.
  */
 @Mod.EventBusSubscriber(modid = GrandFantasyGui.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class MainMenuBackground {
@@ -24,9 +26,9 @@ public final class MainMenuBackground {
             new ResourceLocation(GrandFantasyGui.MOD_ID, "textures/gui/main_menu_background.png");
     private static final int TEXTURE_WIDTH = 1280;
     private static final int TEXTURE_HEIGHT = 720;
-    private static final int BUTTON_LEFT = 28;
-    private static final int BUTTON_TOP_OFFSET = 48;
-    private static final int BUTTON_GAP = 5;
+    private static final int SCREEN_MARGIN = 16;
+    private static final int BUTTON_GAP = 6;
+    private static final int COLUMN_GAP = 12;
 
     private MainMenuBackground() {}
 
@@ -42,49 +44,96 @@ public final class MainMenuBackground {
         @Override
         protected void init() {
             super.init();
+            layoutButtons();
+        }
 
-            // Keep the original widget creation order, but arrange the controls
-            // as one left-aligned column with a small margin from the screen edge.
-            int y = Math.max(24, this.height / 4 + BUTTON_TOP_OFFSET);
+        /**
+         * Keeps vanilla button order and dimensions at normal GUI sizes.
+         * On unusually small viewports, controls wrap into extra columns and
+         * are scaled only as a last resort so none can leave the screen.
+         */
+        private void layoutButtons() {
+            List<AbstractWidget> buttons = new ArrayList<>();
+            int maxWidth = 1;
+            int maxHeight = 1;
+
             for (Renderable renderable : this.renderables) {
                 if (renderable instanceof AbstractWidget widget) {
-                    widget.setX(BUTTON_LEFT);
-                    widget.setY(y);
-                    y += widget.getHeight() + BUTTON_GAP;
+                    buttons.add(widget);
+                    maxWidth = Math.max(maxWidth, widget.getWidth());
+                    maxHeight = Math.max(maxHeight, widget.getHeight());
                 }
+            }
+
+            if (buttons.isEmpty()) {
+                return;
+            }
+
+            int availableWidth = Math.max(1, this.width - SCREEN_MARGIN * 2);
+            int availableHeight = Math.max(1, this.height - SCREEN_MARGIN * 2);
+            int rowsPerColumn = Math.max(1, (availableHeight + BUTTON_GAP) / (maxHeight + BUTTON_GAP));
+            int columns = (buttons.size() + rowsPerColumn - 1) / rowsPerColumn;
+
+            float widthScale = Math.min(1.0F,
+                    (float) Math.max(1, availableWidth - (columns - 1) * COLUMN_GAP)
+                            / (float) (columns * maxWidth));
+            float heightScale = Math.min(1.0F,
+                    (float) Math.max(1, availableHeight - (rowsPerColumn - 1) * BUTTON_GAP)
+                            / (float) (rowsPerColumn * maxHeight));
+            float scale = Math.min(widthScale, heightScale);
+
+            int cellWidth = Math.max(1, Math.round(maxWidth * scale));
+            int cellHeight = Math.max(1, Math.round(maxHeight * scale));
+            int columnWidth = cellWidth + COLUMN_GAP;
+            int rowHeight = cellHeight + BUTTON_GAP;
+
+            for (int i = 0; i < buttons.size(); i++) {
+                AbstractWidget widget = buttons.get(i);
+                int column = i / rowsPerColumn;
+                int row = i % rowsPerColumn;
+
+                int newWidth = Math.max(1, Math.round(widget.getWidth() * scale));
+                int newHeight = Math.max(1, Math.round(widget.getHeight() * scale));
+                if (newWidth != widget.getWidth()) {
+                    widget.setWidth(newWidth);
+                }
+                if (newHeight != widget.getHeight()) {
+                    widget.setHeight(newHeight);
+                }
+
+                int x = SCREEN_MARGIN + column * columnWidth;
+                int y = SCREEN_MARGIN + row * rowHeight;
+                widget.setX(Math.min(x, Math.max(0, this.width - widget.getWidth())));
+                widget.setY(Math.min(y, Math.max(0, this.height - widget.getHeight())));
             }
         }
 
         @Override
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            // Vanilla updates the screen and keeps all normal click/keyboard behavior.
-            super.render(graphics, mouseX, mouseY, partialTick);
-
-            // Cover the vanilla logo, splash text, panorama and both footer text areas.
+            // Do not call TitleScreen/Screen.render: it draws the Minecraft logo,
+            // yellow splash, copyright and version/mod footer text.
             drawBackground(graphics);
 
-            // Keep the original widgets interactive, but hide their button sprites.
-            // Their labels are drawn separately so only the text remains visible.
+            // Render only vanilla widgets, with their sprites transparent.
+            // Rendering still updates hover state; Screen retains click handling.
             for (Renderable renderable : this.renderables) {
-                if (renderable instanceof AbstractWidget widget) {
+                if (renderable instanceof AbstractWidget widget && widget.visible) {
                     widget.setAlpha(0.0F);
-                }
-                renderable.render(graphics, mouseX, mouseY, partialTick);
-            }
+                    widget.render(graphics, mouseX, mouseY, partialTick);
 
-            for (Renderable renderable : this.renderables) {
-                if (renderable instanceof AbstractWidget widget && !widget.getMessage().getString().isEmpty()) {
-                    int color = widget.isHovered() ? 0xFFFFA0 : 0xFFFFFF;
-                    int textY = widget.getY() + (widget.getHeight() - 8) / 2;
-                    graphics.drawCenteredString(this.font, widget.getMessage(),
-                            widget.getX() + widget.getWidth() / 2, textY, color);
+                    if (!widget.getMessage().getString().isEmpty()) {
+                        int color = widget.isHovered() ? 0xFFFFA0 : 0xFFFFFFFF;
+                        int textY = widget.getY() + (widget.getHeight() - 8) / 2;
+                        graphics.drawCenteredString(this.font, widget.getMessage(),
+                                widget.getX() + widget.getWidth() / 2, textY, color);
+                    }
                 }
             }
         }
 
         private void drawBackground(GuiGraphics graphics) {
-            int screenWidth = this.width;
-            int screenHeight = this.height;
+            int screenWidth = Math.max(1, this.width);
+            int screenHeight = Math.max(1, this.height);
             float screenAspect = (float) screenWidth / (float) screenHeight;
             float imageAspect = (float) TEXTURE_WIDTH / (float) TEXTURE_HEIGHT;
 
@@ -93,12 +142,12 @@ public final class MainMenuBackground {
             int sourceWidth = TEXTURE_WIDTH;
             int sourceHeight = TEXTURE_HEIGHT;
 
-            // Fill the screen without stretching; crop only the excess dimension.
+            // Fill the viewport without distorting the source image.
             if (screenAspect > imageAspect) {
-                sourceHeight = Math.round(TEXTURE_WIDTH / screenAspect);
+                sourceHeight = Math.max(1, Math.round(TEXTURE_WIDTH / screenAspect));
                 sourceY = (TEXTURE_HEIGHT - sourceHeight) / 2;
             } else if (screenAspect < imageAspect) {
-                sourceWidth = Math.round(TEXTURE_HEIGHT * screenAspect);
+                sourceWidth = Math.max(1, Math.round(TEXTURE_HEIGHT * screenAspect));
                 sourceX = (TEXTURE_WIDTH - sourceWidth) / 2;
             }
 
