@@ -6,12 +6,12 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-
 
 /**
  * Custom title screen: renders the custom background and the original
@@ -23,7 +23,8 @@ public final class MainMenuBackground {
             new ResourceLocation(GrandFantasyGui.MOD_ID, "textures/gui/main_menu_background.png");
     private static final int TEXTURE_WIDTH = 1280;
     private static final int TEXTURE_HEIGHT = 720;
-    private static final int BUTTON_SHIFT_LEFT = 40;
+    private static final int BUTTON_SHIFT_LEFT = 70;
+    private static final int BUTTON_SHIFT_DOWN = 12;
 
     private MainMenuBackground() {}
 
@@ -39,23 +40,30 @@ public final class MainMenuBackground {
         @Override
         protected void init() {
             super.init();
-            // Keep vanilla positions and move every control left equally.
-            // Original sizes, order and vertical spacing remain unchanged.
+            // Hide the accessibility control completely, including its hitbox.
+            String accessibilityLabel = Component.translatable("accessibility.button").getString();
             for (Renderable renderable : this.renderables) {
                 if (renderable instanceof AbstractWidget widget) {
+                    if (widget.getMessage().getString().equals(accessibilityLabel)) {
+                        widget.visible = false;
+                        widget.active = false;
+                        continue;
+                    }
+                    // Preserve vanilla spacing and dimensions while shifting the
+                    // complete remaining control layout left and slightly down.
                     widget.setX(Math.max(0, widget.getX() - BUTTON_SHIFT_LEFT));
+                    widget.setY(Math.min(this.height - widget.getHeight(),
+                            widget.getY() + BUTTON_SHIFT_DOWN));
                 }
             }
         }
 
         @Override
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            // Intentionally skip vanilla screen rendering: no logo, splash,
-            // version/mod labels, copyright or other decorative text.
+            // Skip vanilla screen rendering: no logo, splash, footer or copyright.
             drawBackground(graphics);
 
-            // Keep vanilla widgets alive for mouse input and hover state,
-            // but hide their standard button plates. Draw only their labels.
+            // Keep vanilla widgets for input and hover state, but draw only labels.
             for (Renderable renderable : this.renderables) {
                 if (renderable instanceof AbstractWidget widget && widget.visible) {
                     widget.setAlpha(0.0F);
